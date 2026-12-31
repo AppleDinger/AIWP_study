@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GraphCast Architecture & Comparative Study (Lam et al., Science 2023)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            navy: {
+              900: '#0f172a',
+              800: '#1e293b',
+              700: '#334155',
+            },
+            royal: {
+              600: '#2563eb',
+              700: '#1d4ed8',
+              50: '#eff6ff',
+              100: '#dbeafe',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    .layer-content {
+      transition: all 0.25s ease-in-out;
+    }
+    .math-pill {
+      font-family: 'JetBrains Mono', monospace;
+      background-color: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      padding: 0.125rem 0.4rem;
+      border-radius: 0.375rem;
+      font-size: 0.8125rem;
+      color: #1e293b;
+    }
+    @media print {
+      body { background-color: #ffffff; }
+      .no-print { display: none !important; }
+      .layer-body { display: block !important; }
+      .shadow-sm, .shadow-md { box-shadow: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Sticky Academic Header Bar -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Title & Citation -->
+        <div>
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+              Lam et al., Science 382, 1416–1421 (2023)
+            </span>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+              MLWP · Geometric Deep Learning · NCPOR Research Seminar
+            </span>
+          </div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+            GraphCast: Architecture &amp; Multi-Variant Comparative Study
+          </h1>
+          <p class="text-xs text-slate-500 hidden sm:block">
+            "Learning skillful medium-range global weather forecasting" — Google DeepMind &amp; Google Research
+          </p>
+        </div>
+
+        <!-- Model Variant Selector Dropdown + Print/Action -->
+        <div class="flex flex-wrap items-center gap-2.5 no-print">
+          <label for="modelDropdown" class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Active Model:
+          </label>
+          <div class="relative">
+            <select
+              id="modelDropdown"
+              onchange="selectVariant(this.value)"
+              class="appearance-none bg-slate-900 text-white text-sm font-medium rounded-lg pl-3.5 pr-9 py-2 border border-slate-700 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-sm"
+            >
+              <option value="flagship">1. GraphCast (Flagship 0.25° · 37 Levels)</option>
+              <option value="operational">2. GraphCast_operational (0.25° · 13 Levels)</option>
+              <option value="small">3. GraphCast_small (1.0° · 13 Levels)</option>
+            </select>
+            <svg class="w-4 h-4 text-slate-300 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+          <button
+            onclick="window.print()"
+            title="Print or Export Presentation PDF"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            Print / PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- Synced Quick-Switch Pills + Section Anchor Nav -->
+      <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 no-print">
+        <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="GraphCast Model Variants">
+          <button id="pill-flagship" onclick="selectVariant('flagship')" class="variant-pill px-3 py-1 rounded-md text-xs font-semibold transition">
+            GraphCast (0.25° · 37L)
+          </button>
+          <button id="pill-operational" onclick="selectVariant('operational')" class="variant-pill px-3 py-1 rounded-md text-xs font-semibold transition">
+            GraphCast_operational (0.25° · 13L)
+          </button>
+          <button id="pill-small" onclick="selectVariant('small')" class="variant-pill px-3 py-1 rounded-md text-xs font-semibold transition">
+            GraphCast_small (1.0° · 13L)
+          </button>
+        </div>
+        <nav class="flex items-center gap-4 text-xs font-medium text-slate-600">
+          <a href="#section-architecture" class="hover:text-blue-600 transition">§1 Architecture &amp; Layers</a>
+          <a href="#section-comparative" class="hover:text-blue-600 transition">§2 3-Model Matrix</a>
+          <a href="#section-benchmarks" class="hover:text-blue-600 transition">§3 HRES &amp; Severe Event Skill</a>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-10">
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 1: INTERACTIVE ARCHITECTURE SHOWCASE                          -->
+    <!-- ===================================================================== -->
+    <section id="section-architecture" class="space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-widest text-blue-600">Section 01 · Model Architecture</span>
+          <h2 class="text-2xl font-bold text-slate-900 mt-0.5">Encode–Process–Decode Multi-Mesh Architecture</h2>
+          <p class="text-sm text-slate-600 mt-1 max-w-3xl">
+            Inspect how <span id="inline-model-name" class="font-semibold text-slate-900">GraphCast (Flagship)</span> maps spherical latitude–longitude atmospheric states onto an icosahedral multimesh to propagate synoptic and planetary weather waves in <span class="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">Δt = 6h</span> increments.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 no-print shrink-0">
+          <button onclick="toggleAllLayers(true)" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition shadow-sm">
+            Expand All Layers
+          </button>
+          <button onclick="toggleAllLayers(false)" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition">
+            Collapse All
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Variant Summary Strip -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-slate-900 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="strip-title" class="text-xs font-semibold uppercase tracking-wider text-white">
+              Active Configuration: GraphCast (Flagship 0.25° · 37 Levels)
+            </span>
+          </div>
+          <span id="strip-badge" class="text-xs font-mono text-blue-300">
+            36.7M Parameters · TPU v4 &lt;60s (10-day rollout)
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+          <div class="p-3.5">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Spatial Resolution</div>
+            <div id="spec-resolution" class="text-sm font-bold text-slate-900 mt-0.5 font-mono">0.25° (~28 km eq.)</div>
+            <div id="spec-grid" class="text-xs text-slate-500 mt-0.5">721 × 1440 = 1,038,240 pts</div>
+          </div>
+          <div class="p-3.5">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Vertical &amp; Channels</div>
+            <div id="spec-levels" class="text-sm font-bold text-slate-900 mt-0.5 font-mono">37 Pressure Levels</div>
+            <div id="spec-vars" class="text-xs text-slate-500 mt-0.5">227 prognostic vars / grid pt</div>
+          </div>
+          <div class="p-3.5">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total State Tensor / Step</div>
+            <div id="spec-state-size" class="text-sm font-bold text-blue-700 mt-0.5 font-mono">235,680,480 values</div>
+            <div id="spec-mesh" class="text-xs text-slate-500 mt-0.5">Multimesh M6 (40,962 nodes)</div>
+          </div>
+          <div class="p-3.5">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Training &amp; Precip Input</div>
+            <div id="spec-train" class="text-sm font-bold text-slate-900 mt-0.5">ERA5 (1979–2017)</div>
+            <div id="spec-precip" class="text-xs text-emerald-700 font-medium mt-0.5">Included (TP 6hr input/output)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vertical Encode-Process-Decode Pipeline Flow -->
+      <div class="relative space-y-4">
+
+        <!-- =============================================================== -->
+        <!-- LAYER 0: INPUT STATE, PARAMETERS & PHYSICAL JUSTIFICATION       -->
+        <!-- =============================================================== -->
+        <div class="bg-white rounded-xl border-2 border-blue-200 shadow-sm overflow-hidden" data-layer="0">
+          <button
+            onclick="toggleLayer(0)"
+            class="w-full px-5 py-4 flex items-center justify-between text-left bg-gradient-to-r from-blue-50/80 via-white to-white hover:from-blue-50 transition"
+          >
+            <div class="flex items-center gap-3.5">
+              <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-600 text-white font-mono text-xs font-bold shrink-0">
+                L0
+              </span>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-base font-bold text-slate-900">Input State Tensor, Parameters &amp; Why Each Is Used</h3>
+                  <span id="l0-tensor-tag" class="math-pill text-blue-700 bg-blue-50 border-blue-200">
+                    Input: (X<sub>t−6h</sub>, X<sub>t</sub>) + Forcings + Constants
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5">
+                  Two consecutive 6-hourly global states, surface &amp; upper-air prognostic fields, static geography, solar forcings, and level-wise normalization.
+                </p>
+              </div>
+            </div>
+            <span id="icon-layer-0" class="text-slate-400 font-mono text-lg font-bold ml-4">−</span>
+          </button>
+
+          <div id="body-layer-0" class="layer-body px-5 pb-5 pt-2 border-t border-slate-100 space-y-4">
+            <!-- Category Filter Pills -->
+            <div class="flex flex-wrap items-center gap-1.5 pt-1 no-print">
+              <span class="text-xs font-semibold text-slate-500 mr-1">Filter Parameter Group:</span>
+              <button onclick="filterInputs('all')" class="input-filter-btn active-filter px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-900 text-white">All Groups (6)</button>
+              <button onclick="filterInputs('temporal')" class="input-filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">2-Step History</button>
+              <button onclick="filterInputs('surface')" class="input-filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">Surface Vars</button>
+              <button onclick="filterInputs('upper')" class="input-filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">Upper-Air (6 Vars)</button>
+              <button onclick="filterInputs('static')" class="input-filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">Static Constants</button>
+              <button onclick="filterInputs('forcing')" class="input-filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">Solar &amp; Time Forcings</button>
+              <button onclick="filterInputs('norm')" class="input-filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">Normalization</button>
+            </div>
+
+            <!-- Parameter Cards Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+              <!-- Card 1: Two Consecutive Weather States -->
+              <div data-input-cat="temporal" class="input-card rounded-lg border border-slate-200 bg-slate-50/60 p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold uppercase tracking-wider text-indigo-700">1. Temporal Context Window</span>
+                  <span class="math-pill">(X<sub>t−6h</sub>, X<sub>t</sub>)</span>
+                </div>
+                <h4 class="text-sm font-bold text-slate-900">Two Consecutive 6-Hourly Weather States</h4>
+                <p class="text-xs text-slate-600 leading-relaxed">
+                  <strong>What is fed:</strong> Full prognostic atmospheric and surface fields at both <span class="font-mono">t − 6h</span> and current initialization <span class="font-mono">t</span>.
+                </p>
+                <div class="bg-white rounded border border-slate-200/80 p-2.5 text-xs text-slate-700">
+                  <strong class="text-slate-900">Why it is used:</strong> A single atmospheric snapshot lacks higher-order time-tendency cues. Supplying <span class="font-mono">t − 6h</span> alongside <span class="font-mono">t</span> enables the GNN to infer first-order temporal derivatives—such as barometric pressure tendencies (<span class="font-mono">∂MSL/∂t</span>), frontal translation speed, and Rossby wave phase propagation—directly from data.
+                </div>
+              </div>
+
+              <!-- Card 2: Surface Variables -->
+              <div data-input-cat="surface" class="input-card rounded-lg border border-slate-200 bg-slate-50/60 p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold uppercase tracking-wider text-amber-700">2. Surface Prognostic Variables</span>
+                  <span id="l0-surf-count" class="math-pill">5 Variables (ERA5)</span>
+                </div>
+                <h4 class="text-sm font-bold text-slate-900">Near-Surface &amp; Boundary-Layer Fields</h4>
+                <ul class="text-xs text-slate-700 space-y-1">
+                  <li><span class="font-mono font-semibold text-slate-900">2T</span> (2-m temperature) &amp; <span class="font-mono font-semibold text-slate-900">MSL</span> (Mean sea level pressure)</li>
+                  <li><span class="font-mono font-semibold text-slate-900">10U, 10V</span> (10-m zonal &amp; meridional wind components)</li>
+                  <li id="l0-tp-item"><span class="font-mono font-semibold text-emerald-700">TP</span> (6-hr accumulated total precipitation — included in ERA5 variants; omitted as input in <span class="font-mono">GraphCast_operational</span>)</li>
+                </ul>
+                <div class="bg-white rounded border border-slate-200/80 p-2.5 text-xs text-slate-700">
+                  <strong class="text-slate-900">Why they are used:</strong> <span class="font-mono">MSL</span> anchors synoptic cyclone/anticyclone centers; <span class="font-mono">10U/10V</span> capture surface frictional convergence and ocean-atmosphere momentum flux; <span class="font-mono">2T</span> tracks boundary-layer sensible heating; <span class="font-mono">TP</span> represents hydrological moisture sinks and convective latent heat release.
+                </div>
+              </div>
+
+              <!-- Card 3: Upper-Air Atmospheric Variables -->
+              <div data-input-cat="upper" class="input-card md:col-span-2 rounded-lg border border-slate-200 bg-slate-50/60 p-4 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-bold uppercase tracking-wider text-blue-700">3. 3D Upper-Air Atmospheric Variables</span>
+                  <span id="l0-upper-count" class="math-pill">6 Variables × 37 Levels = 222 Channels</span>
+                </div>
+                <h4 class="text-sm font-bold text-slate-900">Multi-Level Hydrostatic &amp; Thermodynamic Column</h4>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div class="bg-white p-2.5 rounded border border-slate-200">
+                    <div class="font-mono font-bold text-slate-900">U, V (Horizontal Winds)</div>
+                    <p class="text-slate-600 mt-1"><strong>Why:</strong> Resolves jet streams, vorticity advection, monsoon low-level jets, and steering flows across troposphere &amp; stratosphere.</p>
+                  </div>
+                  <div class="bg-white p-2.5 rounded border border-slate-200">
+                    <div class="font-mono font-bold text-slate-900">Z (Geopotential) &amp; T (Temp)</div>
+                    <p class="text-slate-600 mt-1"><strong>Why:</strong> Encodes baroclinic thickness, thermal wind balance, planetary ridges/troughs (<span class="font-mono">Z500</span>), and static stability.</p>
+                  </div>
+                  <div class="bg-white p-2.5 rounded border border-slate-200">
+                    <div class="font-mono font-bold text-slate-900">Q (Specific Humidity) &amp; W (Vertical Vel.)</div>
+                    <p class="text-slate-600 mt-1"><strong>Why:</strong> <span class="font-mono">Q</span> governs atmospheric rivers &amp; latent energy; <span class="font-mono">W</span> (omega, Pa/s) captures synoptic ascent/subsidence &amp; convection.</p>
+                  </div>
+                </div>
+                <div id="l0-levels-box" class="bg-white rounded border border-slate-200 p-2.5 text-xs">
+                  <div class="font-semibold text-slate-900 mb-1">Active Pressure Levels (hPa):</div>
+                  <div id="l0-levels-list" class="font-mono text-[11px] text-slate-600 leading-relaxed">
+                    1, 2, 3, 5, 7, 10, 20, 30, 50, 70, 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 775, 800, 825, 850, 875, 900, 925, 950, 975, 1000 hPa (37 ERA5 levels)
+                  </div>
+                </div>
+              </div>
+
+              <!-- Card 4: Static / Constant Fields -->
+              <div data-input-cat="static" class="input-card rounded-lg border border-slate-200 bg-slate-50/60 p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">4. Static Geographic &amp; Geometric Fields</span>
+                  <span class="math-pill">Time-Invariant</span>
+                </div>
+                <h4 class="text-sm font-bold text-slate-900">Orography, Land–Sea Mask &amp; Spherical Coordinates</h4>
+                <ul class="text-xs text-slate-700 space-y-1">
+                  <li><span class="font-mono font-semibold text-slate-900">Z<sub>surf</sub></span> (Surface geopotential / topography) &amp; <span class="font-mono font-semibold text-slate-900">LSM</span> (Land–sea mask)</li>
+                  <li><span class="font-mono font-semibold text-slate-900">cos(lat), sin(lon), cos(lon)</span> (Continuous 3D unit-sphere node coordinates)</li>
+                </ul>
+                <div class="bg-white rounded border border-slate-200/80 p-2.5 text-xs text-slate-700">
+                  <strong class="text-slate-900">Why they are used:</strong> Orography (<span class="font-mono">Z<sub>surf</sub></span>) forces mechanical blocking, rain shadows (e.g., Western Ghats/Himalayas), and mountain gravity waves. <span class="font-mono">LSM</span> distinguishes ocean thermal inertia/moisture supply from rapid land heating. Trigonometric coordinates encode spherical position smoothly without <span class="font-mono">±180°</span> dateline discontinuities.
+                </div>
+              </div>
+
+              <!-- Card 5: Time & Solar Forcings -->
+              <div data-input-cat="forcing" class="input-card rounded-lg border border-slate-200 bg-slate-50/60 p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold uppercase tracking-wider text-orange-700">5. Exogenous Solar &amp; Clock Forcings</span>
+                  <span class="math-pill">t−6h, t, t+6h</span>
+                </div>
+                <h4 class="text-sm font-bold text-slate-900">TOA Incident Solar Radiation &amp; Diurnal/Annual Phase</h4>
+                <ul class="text-xs text-slate-700 space-y-1">
+                  <li><span class="font-mono font-semibold text-slate-900">TISR</span> (Top-of-atmosphere incident solar radiation across input &amp; target steps)</li>
+                  <li><span class="font-mono font-semibold text-slate-900">sin/cos(time_of_day)</span> &amp; <span class="font-mono font-semibold text-slate-900">sin/cos(year_progress)</span></li>
+                </ul>
+                <div class="bg-white rounded border border-slate-200/80 p-2.5 text-xs text-slate-700">
+                  <strong class="text-slate-900">Why they are used:</strong> Because <span class="font-mono">TISR</span> is known deterministically from orbital mechanics for any future timestamp <span class="font-mono">t + 6h</span>, supplying it tells the model whether the upcoming 6-hour step undergoes daytime boundary-layer heating or nocturnal radiative cooling, plus seasonal solar declination.
+                </div>
+              </div>
+
+              <!-- Card 6: Input Normalization -->
+              <div data-input-cat="norm" class="input-card md:col-span-2 rounded-lg border border-slate-200 bg-slate-50/60 p-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-purple-700">6. Per-Variable &amp; Per-Level Standardization</span>
+                    <h4 class="text-sm font-bold text-slate-900 mt-0.5">Zero-Mean Unit-Variance Conditioning (<span class="font-mono text-xs">mean_by_level</span>, <span class="font-mono text-xs">stddev_by_level</span>)</h4>
+                  </div>
+                  <span class="math-pill">X̃<sub>v,l</sub> = (X<sub>v,l</sub> − μ<sub>v,l</sub>) / σ<sub>v,l</sub></span>
+                </div>
+                <p class="text-xs text-slate-700 mt-2 leading-relaxed">
+                  <strong>Why it is used:</strong> Atmospheric variables span over 8 orders of magnitude—geopotential <span class="font-mono">Z</span> is <span class="font-mono">~5 × 10<sup>4</sup> m<sup>2</sup>/s<sup>2</sup></span>, whereas upper-tropospheric specific humidity <span class="font-mono">Q</span> is <span class="font-mono">~10<sup>−5</sup> kg/kg</span>. Normalizing each variable independently at every pressure level using 1979–2017 climatological statistics ensures balanced MLP activation scales and uniform gradient flow across all vertical strata.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Connector Arrow -->
+        <div class="flex justify-center">
+          <div class="flex flex-col items-center text-slate-400">
+            <div class="h-4 w-0.5 bg-slate-300"></div>
+            <span class="text-[11px] font-mono bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full border border-slate-200">
+              Bipartite Directed Edges (Grid → Multimesh)
+            </span>
+            <div class="h-4 w-0.5 bg-slate-300"></div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- LAYER 1: GRID2MESH ENCODER                                      -->
+        <!-- =============================================================== -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden" data-layer="1">
+          <button
+            onclick="toggleLayer(1)"
+            class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50/80 transition"
+          >
+            <div class="flex items-center gap-3.5">
+              <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-teal-600 text-white font-mono text-xs font-bold shrink-0">
+                L1
+              </span>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-base font-bold text-slate-900">Grid2Mesh Encoder (1 GNN Layer)</h3>
+                  <span id="l1-mesh-tag" class="math-pill text-teal-800 bg-teal-50 border-teal-200">
+                    1,038,240 Grid Pts → 40,962 Mesh Nodes (M6)
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5">
+                  Projects pole-converging latitude–longitude grid cells onto a spatially uniform icosahedral multimesh in latent space.
+                </p>
+              </div>
+            </div>
+            <span id="icon-layer-1" class="text-slate-400 font-mono text-lg font-bold ml-4">+</span>
+          </button>
+
+          <div id="body-layer-1" class="layer-body hidden px-5 pb-5 pt-3 border-t border-slate-100 space-y-3 text-xs text-slate-700">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="font-bold text-slate-900 mb-1">1. Spatial Compression (~25×)</div>
+                <p id="l1-compression-desc">
+                  On a 0.25° grid (1,038,240 points), grid spacing shrinks dramatically near the North and South Poles. Mapping to the <span class="font-mono">M6</span> icosahedral mesh (40,962 nodes, ~1/25 the point count) eliminates polar grid distortion and creates uniform ~110 km global node spacing.
+                </p>
+              </div>
+              <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="font-bold text-slate-900 mb-1">2. Radius-Based Bipartite Edges</div>
+                <p>
+                  Directed edges connect each lat–lon grid node <span class="font-mono">v<sub>grid</sub></span> to all multimesh nodes <span class="font-mono">v<sub>mesh</sub></span> within a fixed geodesic radius (<span class="font-mono">0.6×</span> the edge length of the finest mesh triangle), ensuring every grid cell influences at least one mesh vertex.
+                </p>
+              </div>
+              <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="font-bold text-slate-900 mb-1">3. Edge Features &amp; Latent MLPs</div>
+                <p id="l1-latent-desc">
+                  Each Grid→Mesh edge encodes edge length and 3D relative displacement vector in local coordinates. Node and edge MLPs (1 hidden layer + LayerNorm, Swish activations) embed physical channels into a <span class="font-mono font-semibold">512-dimensional</span> latent vector per mesh node.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Connector Arrow -->
+        <div class="flex justify-center">
+          <div class="h-5 w-0.5 bg-slate-300"></div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- LAYER 2: SIMULTANEOUS MULTI-MESH PROCESSOR                      -->
+        <!-- =============================================================== -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden" data-layer="2">
+          <button
+            onclick="toggleLayer(2)"
+            class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50/80 transition"
+          >
+            <div class="flex items-center gap-3.5">
+              <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-600 text-white font-mono text-xs font-bold shrink-0">
+                L2
+              </span>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-base font-bold text-slate-900">Simultaneous Multi-Mesh Processor (16 Unshared GNN Layers)</h3>
+                  <span id="l2-hierarchy-tag" class="math-pill text-indigo-800 bg-indigo-50 border-indigo-200">
+                    M0 (12 nodes) ∪ M1 ∪ … ∪ M6 (40,962 nodes)
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5">
+                  Flat hierarchy of multi-scale icosahedral edges enabling simultaneous local advection and planetary teleconnection propagation.
+                </p>
+              </div>
+            </div>
+            <span id="icon-layer-2" class="text-slate-400 font-mono text-lg font-bold ml-4">+</span>
+          </button>
+
+          <div id="body-layer-2" class="layer-body hidden px-5 pb-5 pt-3 border-t border-slate-100 space-y-4 text-xs text-slate-700">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+              <!-- Architectural Explanation -->
+              <div class="lg:col-span-7 space-y-3">
+                <div class="p-3.5 rounded-lg bg-indigo-50/50 border border-indigo-100">
+                  <h4 class="font-bold text-slate-900 text-sm">How the Icosahedral Multimesh Is Constructed</h4>
+                  <p id="l2-construction-desc" class="mt-1 leading-relaxed">
+                    Starting from a regular icosahedron <span class="font-mono">M<sup>0</sup></span> (12 vertices, 20 triangular faces, 30 edges), each refinement step subdivides every spherical triangle into 4 smaller triangles and reprojects vertices onto the unit sphere. Iterating <strong>6 times</strong> yields <span class="font-mono">M<sup>6</sup></span> with <strong>40,962 nodes</strong>. Crucially, the multimesh retains the finest node set (<span class="font-mono">M<sup>6</sup></span>) paired with the <strong>union of all bidirectional edges from <span class="font-mono">M<sup>0</sup></span> through <span class="font-mono">M<sup>6</sup></span></strong>.
+                  </p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <div class="font-bold text-slate-900">Why Simultaneous Multi-Scale Edges?</div>
+                    <p class="mt-1">
+                      On a single fine mesh, propagating information across an ocean basin takes dozens of hops (causing oversmoothing). Long edges from <span class="font-mono">M<sup>0</sup>–M<sup>2</sup></span> span thousands of kilometers in a single hop, while <span class="font-mono">M<sup>5</sup>–M<sup>6</sup></span> edges resolve sharp mesoscale fronts.
+                    </p>
+                  </div>
+                  <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <div class="font-bold text-slate-900">16 Unshared Message-Passing Layers</div>
+                    <p class="mt-1">
+                      Each of the 16 layers has independent MLP weights with residual skip connections (<span class="font-mono">h<sup>l+1</sup> = h<sup>l</sup> + GNN<sub>l</sub>(h<sup>l</sup>)</span>). All incoming edges across all scales update a node simultaneously in every layer.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Interactive SVG Visualizer of M0 -> M6 Refinement Hierarchy -->
+              <div class="lg:col-span-5 bg-slate-900 rounded-xl p-4 text-white border border-slate-800">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-blue-300">Interactive Multimesh Inspector</span>
+                  <span id="mesh-svg-stat" class="font-mono text-[11px] text-emerald-300">M6 · 40,962 Nodes</span>
+                </div>
+                <svg id="multimeshSvg" viewBox="0 0 320 200" class="w-full h-44 bg-slate-950/70 rounded-lg border border-slate-800">
+                  <!-- Sphere base -->
+                  <defs>
+                    <radialGradient id="sphereGrad" cx="40%" cy="35%" r="65%">
+                      <stop offset="0%" stop-color="#1e3a8a" stop-opacity="0.65" />
+                      <stop offset="70%" stop-color="#0f172a" stop-opacity="0.9" />
+                      <stop offset="100%" stop-color="#020617" stop-opacity="1" />
+                    </radialGradient>
+                  </defs>
+                  <circle cx="160" cy="100" r="78" fill="url(#sphereGrad)" stroke="#334155" stroke-width="1.2" />
+                  <!-- Dynamic mesh layers rendered via JS -->
+                  <g id="mesh-edges-group"></g>
+                  <g id="mesh-nodes-group"></g>
+                </svg>
+                <div class="mt-2.5 flex flex-wrap gap-1 justify-between">
+                  <button onclick="setMeshPreview(0)" class="mesh-btn px-2 py-1 rounded text-[11px] font-mono bg-slate-800 hover:bg-blue-600 transition">M0 (12)</button>
+                  <button onclick="setMeshPreview(1)" class="mesh-btn px-2 py-1 rounded text-[11px] font-mono bg-slate-800 hover:bg-blue-600 transition">M1 (42)</button>
+                  <button onclick="setMeshPreview(2)" class="mesh-btn px-2 py-1 rounded text-[11px] font-mono bg-slate-800 hover:bg-blue-600 transition">M2 (162)</button>
+                  <button onclick="setMeshPreview(3)" class="mesh-btn px-2 py-1 rounded text-[11px] font-mono bg-slate-800 hover:bg-blue-600 transition">M3 (642)</button>
+                  <button onclick="setMeshPreview(4)" class="mesh-btn px-2 py-1 rounded text-[11px] font-mono bg-slate-800 hover:bg-blue-600 transition">M4 (2.5k)</button>
+                  <button onclick="setMeshPreview(5)" class="mesh-btn px-2 py-1 rounded text-[11px] font-mono bg-slate-800 hover:bg-blue-600 transition">M5 (10.2k)</button>
+                  <button onclick="setMeshPreview(6)" class="mesh-btn px-2 py-1 rounded text-[11px] font-mono bg-blue-600 text-white transition">M6 (40.9k)</button>
+                </div>
+                <p id="mesh-caption" class="text-[11px] text-slate-400 mt-2">
+                  Union M0–M6: Long planetary chords (amber) + dense regional triangulation (cyan) active simultaneously.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Connector Arrow -->
+        <div class="flex justify-center">
+          <div class="flex flex-col items-center text-slate-400">
+            <div class="h-4 w-0.5 bg-slate-300"></div>
+            <span class="text-[11px] font-mono bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full border border-slate-200">
+              Bipartite Directed Edges (Multimesh → Grid)
+            </span>
+            <div class="h-4 w-0.5 bg-slate-300"></div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- LAYER 3: MESH2GRID DECODER                                      -->
+        <!-- =============================================================== -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden" data-layer="3">
+          <button
+            onclick="toggleLayer(3)"
+            class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50/80 transition"
+          >
+            <div class="flex items-center gap-3.5">
+              <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-purple-600 text-white font-mono text-xs font-bold shrink-0">
+                L3
+              </span>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-base font-bold text-slate-900">Mesh2Grid Decoder (1 GNN Layer)</h3>
+                  <span id="l3-decode-tag" class="math-pill text-purple-800 bg-purple-50 border-purple-200">
+                    40,962 Mesh Nodes → 1,038,240 Grid Pts (227 Channels)
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5">
+                  Interpolates learned multimesh node representations back onto the target latitude–longitude grid using barycentric triangle connectivity.
+                </p>
+              </div>
+            </div>
+            <span id="icon-layer-3" class="text-slate-400 font-mono text-lg font-bold ml-4">+</span>
+          </button>
+
+          <div id="body-layer-3" class="layer-body hidden px-5 pb-5 pt-3 border-t border-slate-100 text-xs text-slate-700">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="font-bold text-slate-900 mb-1">Triangular Containment Connectivity</div>
+                <p>
+                  Each latitude–longitude grid point is connected via directed edges from the <strong>3 vertices of the finest icosahedral triangle (<span class="font-mono">M<sup>6</sup></span> or <span class="font-mono">M<sup>5</sup></span>)</strong> that encloses it on the sphere. Edge features encode the relative geometric offset from each mesh vertex to the exact target grid coordinate.
+                </p>
+              </div>
+              <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="font-bold text-slate-900 mb-1">Channel Projection to Target Tendencies</div>
+                <p id="l3-channel-desc">
+                  After edge aggregation at each grid node, a final node MLP maps the latent embedding back to the exact number of predicted physical variables (<span class="font-mono font-semibold">227 channels</span> for Flagship: 5 surface + 6 × 37 upper-air variables).
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Connector Arrow -->
+        <div class="flex justify-center">
+          <div class="h-5 w-0.5 bg-slate-300"></div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- LAYER 4: RESIDUAL PREDICTION & DENORMALIZATION                  -->
+        <!-- =============================================================== -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden" data-layer="4">
+          <button
+            onclick="toggleLayer(4)"
+            class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50/80 transition"
+          >
+            <div class="flex items-center gap-3.5">
+              <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-600 text-white font-mono text-xs font-bold shrink-0">
+                L4
+              </span>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-base font-bold text-slate-900">Residual Prediction &amp; Denormalization</h3>
+                  <span class="math-pill text-emerald-800 bg-emerald-50 border-emerald-200">
+                    X̂<sub>t+6h</sub> = X<sub>t</sub> + σ<sub>Δ</sub> · ΔX̂ + μ<sub>Δ</sub>
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5">
+                  Predicts standardized 6-hour increments (<span class="font-mono">diffs_stddev_by_level</span>) added directly to the current atmospheric state <span class="font-mono">X<sub>t</sub></span>.
+                </p>
+              </div>
+            </div>
+            <span id="icon-layer-4" class="text-slate-400 font-mono text-lg font-bold ml-4">+</span>
+          </button>
+
+          <div id="body-layer-4" class="layer-body hidden px-5 pb-5 pt-3 border-t border-slate-100 text-xs text-slate-700">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div class="p-3 rounded-lg bg-emerald-50/50 border border-emerald-100">
+                <div class="font-bold text-slate-900 mb-1">1. Euler-Like Numerical Integration</div>
+                <p>
+                  Analogous to explicit time-stepping in PDE solvers (<span class="font-mono">X(t + Δt) = X(t) + Δt · F(X)</span>), predicting the 6-hour residual rather than the full state preserves slow-varying background fields (like climatological temperature gradients) without reconstructing them from scratch.
+                </p>
+              </div>
+              <div class="p-3 rounded-lg bg-emerald-50/50 border border-emerald-100">
+                <div class="font-bold text-slate-900 mb-1">2. Residual Unit-Variance Scaling</div>
+                <p>
+                  Raw decoder outputs are scaled by precomputed 6-hour difference standard deviations (<span class="font-mono">diffs_stddev_by_level.nc</span>) so that small tendencies (e.g., upper-stratospheric temperature change) and rapid changes (e.g., surface gusts) have equal training sensitivity.
+                </p>
+              </div>
+              <div class="p-3 rounded-lg bg-emerald-50/50 border border-emerald-100">
+                <div class="font-bold text-slate-900 mb-1">3. Reduced Multi-Day Drift</div>
+                <p>
+                  Adding residuals to <span class="font-mono">X<sub>t</sub></span> prevents amplitude attenuation and spatial smoothing biases that accumulate when networks output absolute states over 40 autoregressive steps (10 days).
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Connector Arrow -->
+        <div class="flex justify-center">
+          <div class="h-5 w-0.5 bg-slate-300"></div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- LAYER 5: AUTOREGRESSIVE ROLLOUT & CURRICULUM TRAINING           -->
+        <!-- =============================================================== -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden" data-layer="5">
+          <button
+            onclick="toggleLayer(5)"
+            class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50/80 transition"
+          >
+            <div class="flex items-center gap-3.5">
+              <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800 text-white font-mono text-xs font-bold shrink-0">
+                L5
+              </span>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-base font-bold text-slate-900">Autoregressive Rollout &amp; Multi-Step Curriculum Training</h3>
+                  <span class="math-pill">
+                    40 Steps = 10-Day Forecast (&lt;60s on 1 TPU v4)
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5">
+                  Closed-loop feedback feeding <span class="font-mono">(X<sub>t</sub>, X̂<sub>t+6h</sub>)</span> into the next step, trained via Backpropagation Through Time (BPTT) up to 12 steps (3 days).
+                </p>
+              </div>
+            </div>
+            <span id="icon-layer-5" class="text-slate-400 font-mono text-lg font-bold ml-4">+</span>
+          </button>
+
+          <div id="body-layer-5" class="layer-body hidden px-5 pb-5 pt-3 border-t border-slate-100 text-xs text-slate-700 space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="font-bold text-slate-900 mb-1">Curriculum Rollout Schedule (1 → 12 Steps)</div>
+                <p class="leading-relaxed">
+                  Training begins on single-step (<span class="font-mono">N = 1</span>, 6h) transitions for sharp short-range accuracy, then progressively fine-tunes across longer autoregressive rollouts up to <strong><span class="font-mono">N = 12</span> steps (72 hours / 3 days)</strong> using gradient checkpointing and BPTT. This directly penalizes error accumulation under the model's own predicted distribution.
+                </p>
+              </div>
+              <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="font-bold text-slate-900 mb-1">Area- &amp; Pressure-Weighted MSE Loss</div>
+                <p class="leading-relaxed">
+                  The training objective averages MSE across all <span class="font-mono">N</span> rollout steps, weighted by: (1) <strong>latitude cell area</strong> (<span class="font-mono">∝ cos(lat)</span>) so polar grid clustering does not dominate the loss, (2) <strong>inverse residual variance</strong>, and (3) <strong>vertical pressure weight</strong> (linearly decreasing with altitude so tropospheric weather dominates over upper-stratospheric levels).
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 2: COMPARATIVE STUDY OF ALL 3 GRAPHCAST MODELS                -->
+    <!-- ===================================================================== -->
+    <section id="section-comparative" class="space-y-4 pt-4 border-t border-slate-200">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-widest text-blue-600">Section 02 · Variant Comparison</span>
+        <h2 class="text-2xl font-bold text-slate-900 mt-0.5">Side-by-Side Comparative Study: All 3 Official GraphCast Models</h2>
+        <p class="text-sm text-slate-600 mt-1">
+          Architectural, data-pipeline, and operational trade-offs across DeepMind's three released checkpoints (<span class="font-mono text-xs">gs://dm_graphcast</span>). Click any column header to highlight that variant above.
+        </p>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-900 text-white">
+              <th class="py-3.5 px-4 font-semibold uppercase tracking-wider text-[11px] w-48">Specification</th>
+              <th id="col-head-flagship" onclick="selectVariant('flagship')" class="py-3.5 px-4 font-bold cursor-pointer hover:bg-slate-800 transition border-l border-slate-700">
+                <div class="flex items-center justify-between">
+                  <span>1. GraphCast (Flagship)</span>
+                  <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-600 text-white">Paper Main</span>
+                </div>
+              </th>
+              <th id="col-head-operational" onclick="selectVariant('operational')" class="py-3.5 px-4 font-bold cursor-pointer hover:bg-slate-800 transition border-l border-slate-700">
+                <div class="flex items-center justify-between">
+                  <span>2. GraphCast_operational</span>
+                  <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-600 text-white">HRES-Init</span>
+                </div>
+              </th>
+              <th id="col-head-small" onclick="selectVariant('small')" class="py-3.5 px-4 font-bold cursor-pointer hover:bg-slate-800 transition border-l border-slate-700">
+                <div class="flex items-center justify-between">
+                  <span>3. GraphCast_small</span>
+                  <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-600 text-white">Low-VRAM</span>
+                </div>
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200 text-slate-700">
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-900 bg-slate-50/60">Horizontal Resolution</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">0.25° (~28 km at equator)</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">0.25° (~28 km at equator)</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">1.0° (~111 km at equator)</td>
+            </tr>
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-900 bg-slate-50/60">Lat × Lon Grid Points</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">721 × 1440 = <strong>1,038,240</strong></td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">721 × 1440 = <strong>1,038,240</strong></td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">181 × 360 = <strong>65,160</strong> (16× fewer)</td>
+            </tr>
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-900 bg-slate-50/60">Vertical Pressure Levels</td>
+              <td class="py-3 px-4 border-l border-slate-100"><strong>37 levels</strong> (1 hPa to 1000 hPa; full stratosphere + troposphere)</td>
+              <td class="py-3 px-4 border-l border-slate-100"><strong>13 levels</strong> (50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000 hPa)</td>
+              <td class="py-3 px-4 border-l border-slate-100"><strong>13 levels</strong> (same 13 WeatherBench levels: 50–1000 hPa)</td>
+            </tr>
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-900 bg-slate-50/60">Prognostic Vars / Point</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100"><strong>227</strong> (5 surface + 6 × 37 upper)</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100"><strong>82</strong> input / <strong>83</strong> output (4 surf in, +TP out + 6 × 13 upper)</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100"><strong>83</strong> (5 surface + 6 × 13 upper)</td>
+            </tr>
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-900 bg-slate-50/60">State Tensor Size / Step</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100 text-blue-700 font-semibold">235,680,480 values</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">~86,173,920 values</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">~5,408,280 values (43× smaller)</td>
+            </tr>
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-900 bg-slate-50/60">Multimesh Refinement</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">M6 (<strong>40,962</strong> nodes; M0–M6 edges)</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">M6 (<strong>40,962</strong> nodes; M0–M6 edges)</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">M5 (<strong>10,242</strong> nodes; M0–M5 edges)</td>
+            </tr>
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-900 bg-slate-50/60">Trainable Parameters</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100"><strong>36.7M</strong> (512 latent dim, 16 layers)</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">~36.7M (same M6 processor backbone)</td>
+              <td class="py-3 px-4 font-mono border-l border-slate-100">Smaller latent/M5 graph footprint</td>
+            </tr>
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-900 bg-slate-50/60">Training Corpus &amp; Regime</td>
+              <td class="py-3 px-4 border-l border-slate-100"><strong>ERA5 reanalysis (1979–2017)</strong>, 39 years; rolled out up to 12 steps (3 days)</td>
+              <td class="py-3 px-4 border-l border-slate-100">Pretrained on <strong>ERA5 (1979–2017)</strong>, then fine-tuned on <strong>ECMWF HRES-fc0 (2016–2021)</strong></td>
+              <td class="py-3 px-4 border-l border-slate-100"><strong>ERA5 reanalysis (1979–2017)</strong> downsampled to 1.0° resolution</td>
+            </tr>
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-900 bg-slate-50/60">Precipitation (TP 6hr)</td>
+              <td class="py-3 px-4 border-l border-slate-100"><span class="text-emerald-700 font-semibold">Required as input</span> &amp; predicted as output</td>
+              <td class="py-3 px-4 border-l border-slate-100"><span class="text-blue-700 font-semibold">Not required as input</span> (compatible with HRES-fc0 analysis, which lacks TP); predicted as output</td>
+              <td class="py-3 px-4 border-l border-slate-100"><span class="text-emerald-700 font-semibold">Required as input</span> &amp; predicted as output</td>
+            </tr>
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-900 bg-slate-50/60">Compute &amp; VRAM Footprint</td>
+              <td class="py-3 px-4 border-l border-slate-100">High VRAM (~40–80 GB GPU / TPU v4; &lt;60s for 10d rollout)</td>
+              <td class="py-3 px-4 border-l border-slate-100">High VRAM (~32–80 GB GPU; ~2.7× smaller input tensor than 37L)</td>
+              <td class="py-3 px-4 border-l border-slate-100">Lightweight (~8–16 GB VRAM); fast onboarding &amp; local smoke tests</td>
+            </tr>
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-900 bg-slate-50/60">Ideal Research Use-Case</td>
+              <td class="py-3 px-4 border-l border-slate-100">Benchmarking against ECMWF HRES, stratospheric dynamics, cyclone &amp; IVT research</td>
+              <td class="py-3 px-4 border-l border-slate-100">Real-time operational forecasting initialized from IFS/HRES analysis without TP</td>
+              <td class="py-3 px-4 border-l border-slate-100">Rapid prototyping, code verification, and workstation/laptop experiments</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 3: EMPIRICAL PAPER BENCHMARKS & TRADE-OFFS (LAM ET AL. 2023)  -->
+    <!-- ===================================================================== -->
+    <section id="section-benchmarks" class="space-y-6 pt-4 border-t border-slate-200">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-widest text-blue-600">Section 03 · Empirical Verification</span>
+        <h2 class="text-2xl font-bold text-slate-900 mt-0.5">Key Quantitative Benchmarks vs. ECMWF HRES &amp; Severe Event Skill</h2>
+        <p class="text-sm text-slate-600 mt-1">
+          Evaluated out-of-sample on 2018 (and 2018–2021 for severe events) using 06z/18z initializations to ensure identical 3-hour assimilation look-ahead windows against ECMWF's deterministic 0.1° IFS HRES system.
+        </p>
+      </div>
+
+      <!-- Top Headline KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500 uppercase">Overall Scorecard Win Rate</div>
+          <div class="text-3xl font-extrabold text-blue-600 mt-1">90.3%</div>
+          <div class="text-xs font-medium text-slate-700 mt-1">Outperforms HRES on 1,246 / 1,380 targets</div>
+          <p class="text-[11px] text-slate-500 mt-1.5">Across variables, pressure levels, and 1–10 day lead times.</p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500 uppercase">Tropospheric Skill (100–1000 hPa)</div>
+          <div class="text-3xl font-extrabold text-emerald-600 mt-1">99.7%</div>
+          <div class="text-xs font-medium text-slate-700 mt-1">1,176 / 1,180 targets beat HRES</div>
+          <p class="text-[11px] text-slate-500 mt-1.5">Excluding 50 &amp; 100 hPa stratospheric levels where loss weight is lowest.</p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500 uppercase">Atmospheric Rivers (IVT)</div>
+          <div class="text-3xl font-extrabold text-indigo-600 mt-1">10%–25%</div>
+          <div class="text-xs font-medium text-slate-700 mt-1">Lower IVT RMSE vs. HRES</div>
+          <p class="text-[11px] text-slate-500 mt-1.5">25% improvement at short lead times; 10% at 10-day horizons without task-specific training.</p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500 uppercase">Inference Speedup</div>
+          <div class="text-3xl font-extrabold text-slate-900 mt-1">&lt; 60 sec</div>
+          <div class="text-xs font-medium text-slate-700 mt-1">10-day 0.25° rollout on 1 TPU v4</div>
+          <p class="text-[11px] text-slate-500 mt-1.5">Vs. ~1 hour on a multi-hundred-node CPU supercomputer cluster for IFS HRES.</p>
+        </div>
+      </div>
+
+      <!-- Interactive Benchmark Explorer + Severe Events & Trade-offs -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Interactive SVG Chart Panel -->
+        <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 id="chart-title" class="text-base font-bold text-slate-900">Z500 RMSE Skill Score vs. ECMWF HRES (Fig. 2B)</h3>
+                <p id="chart-subtitle" class="text-xs text-slate-500">Relative RMSE difference (%) — negative values indicate GraphCast has lower error than HRES.</p>
+              </div>
+              <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg no-print">
+                <button onclick="switchChart('z500')" id="btn-chart-z500" class="chart-tab px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm">
+                  Z500 Skill
+                </button>
+                <button onclick="switchChart('cyclone')" id="btn-chart-cyclone" class="chart-tab px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900">
+                  Cyclone Track
+                </button>
+                <button onclick="switchChart('recency')" id="btn-chart-recency" class="chart-tab px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900">
+                  Data Recency
+                </button>
+              </div>
+            </div>
+
+            <!-- Crisp Responsive Custom SVG Plot -->
+            <div class="bg-slate-50 rounded-lg border border-slate-200 p-3">
+              <svg id="benchmarkSvg" viewBox="0 0 560 250" class="w-full h-56 overflow-visible"></svg>
+            </div>
+          </div>
+
+          <div id="chart-takeaway" class="mt-3 p-3 rounded-lg bg-blue-50/70 border border-blue-100 text-xs text-slate-700">
+            <strong>Paper Insight:</strong> Across all lead times from 6 hours to 10 days, GraphCast maintains ~7%–14% lower Z500 RMSE than HRES. The slight step at 3.5 days reflects HRES's archived initialization switch from 06z/18z to 00z/12z.
+          </div>
+        </div>
+
+        <!-- Severe Events & Limitations Column -->
+        <div class="lg:col-span-5 space-y-4">
+          <!-- Severe Event Highlights -->
+          <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <h3 class="text-base font-bold text-slate-900">Severe Weather Generalization (Zero Task-Specific Tuning)</h3>
+            <div class="space-y-2.5 text-xs text-slate-700">
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="font-bold text-slate-900">1. Tropical Cyclone Tracking (2018–2021)</div>
+                <p class="mt-0.5">
+                  Using an ECMWF-protocol vortex tracker on <span class="font-mono">Z, 10U/10V, MSL</span> against IBTrACS ground truth, GraphCast achieves statistically significant lower median track error than HRES from <strong>18h to 4.75 days</strong> (up to ~20–30 km improvement at days 3–5).
+                </p>
+              </div>
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="font-bold text-slate-900">2. Extreme Heat &amp; Cold Precision–Recall</div>
+                <p class="mt-0.5">
+                  Evaluated on <span class="font-mono">2T</span> exceeding the top 2% historical climatology across Northern &amp; Southern Hemisphere summers, GraphCast dominates HRES's precision–recall curve at <strong>5-day and 10-day</strong> lead times.
+                </p>
+              </div>
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="font-bold text-slate-900">3. Training Data Recency Benefit</div>
+                <p class="mt-0.5">
+                  Retraining progressively up to <span class="font-mono">&lt;2018, &lt;2019, &lt;2020, &lt;2021</span> steadily improves 2021 test skill, showing the model adapts to evolving climate trends and multi-year oscillations.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Methodological Caveats & Limitations -->
+          <div class="bg-amber-50/70 rounded-xl border border-amber-200 p-4 space-y-2">
+            <div class="flex items-center gap-2">
+              <svg class="w-4 h-4 text-amber-700 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+              <h3 class="text-sm font-bold text-amber-950">Key Trade-Offs &amp; Physical Limitations</h3>
+            </div>
+            <ul class="text-xs text-amber-900/90 space-y-1.5 list-disc pl-4">
+              <li><strong>Deterministic MSE Blurring:</strong> Optimizing point-wise MSE causes spatial smoothing of small-scale convective features at longer lead times (days 5–10) compared to physical NWP or probabilistic diffusion ensembles (e.g., GenCast).</li>
+              <li><strong>ERA5 Assimilation Window Caveat:</strong> ERA5 00z/12z analyses assimilate observations +9h ahead vs. +3h for HRES; fair evaluation requires 06z/18z initializations.</li>
+              <li><strong>Stratospheric Loss Weighting:</strong> HRES retains an edge at 50–100 hPa because GraphCast linearly downweights upper-stratospheric pressure levels during training.</li>
+              <li><strong>Global Grid Requirement:</strong> Cannot run on cropped regional boxes (e.g., India-only); inference must execute globally on the closed spherical multimesh before regional slicing.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 mt-12 py-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <div>
+        Primary Reference: Lam, R., Sanchez-Gonzalez, A., Willson, M., et al. (2023). <em>Learning skillful medium-range global weather forecasting</em>. Science, 382(6677), 1416–1421.
+      </div>
+      <div class="font-mono text-[11px] text-slate-400">
+        Interactive Academic Presentation Module
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // DATA DEFINITIONS FOR THE 3 OFFICIAL GRAPHCAST VARIANTS
+    // =========================================================================
+    const VARIANTS = {
+      flagship: {
+        name: "GraphCast (Flagship 0.25° · 37 Levels)",
+        shortName: "GraphCast (Flagship)",
+        badge: "36.7M Parameters · TPU v4 <60s (10-day rollout)",
+        resolution: "0.25° (~28 km eq.)",
+        grid: "721 × 1440 = 1,038,240 pts",
+        levels: "37 Pressure Levels",
+        vars: "227 prognostic vars / grid pt",
+        stateSize: "235,680,480 values",
+        mesh: "Multimesh M6 (40,962 nodes)",
+        train: "ERA5 (1979–2017)",
+        precip: "Included (TP 6hr input/output)",
+        precipClass: "text-xs text-emerald-700 font-medium mt-0.5",
+        l0TensorTag: "Input: (X_{t−6h}, X_t) · 227 vars/pt + Forcings + Constants",
+        l0SurfCount: "5 Variables (2T, 10U, 10V, MSL, TP)",
+        l0TpItem: '<span class="font-mono font-semibold text-emerald-700">TP</span> (6-hr accumulated total precipitation — included as both input and target output in Flagship ERA5)',
+        l0UpperCount: "6 Variables × 37 Levels = 222 Channels",
+        l0LevelsList: "1, 2, 3, 5, 7, 10, 20, 30, 50, 70, 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 775, 800, 825, 850, 875, 900, 925, 950, 975, 1000 hPa (37 ERA5 levels)",
+        l1MeshTag: "1,038,240 Grid Pts → 40,962 Mesh Nodes (M6)",
+        l1CompressionDesc: "On a 0.25° grid (1,038,240 points), grid spacing shrinks dramatically near the poles. Mapping to the M6 icosahedral mesh (40,962 nodes, ~1/25 the point count) eliminates polar grid distortion and creates uniform ~110 km global node spacing.",
+        l1LatentDesc: "Each Grid→Mesh edge encodes edge length and 3D relative displacement vector in local coordinates. Node and edge MLPs (1 hidden layer + LayerNorm, Swish activations) embed physical channels into a 512-dimensional latent vector per mesh node.",
+        l2HierarchyTag: "M0 (12 nodes) ∪ M1 ∪ … ∪ M6 (40,962 nodes)",
+        l2ConstructionDesc: "Starting from a regular icosahedron M0 (12 vertices, 20 faces, 30 edges), iterative subdivision 6 times yields M6 with 40,962 nodes. The multimesh retains all M6 nodes paired with the union of all bidirectional edges from M0 through M6.",
+        l3DecodeTag: "40,962 Mesh Nodes → 1,038,240 Grid Pts (227 Channels)",
+        l3ChannelDesc: "After edge aggregation at each grid node, a final node MLP maps the latent embedding back to all 227 predicted physical channels (5 surface + 6 × 37 upper-air variables).",
+        defaultMeshLevel: 6
+      },
+      operational: {
+        name: "GraphCast_operational (0.25° · 13 Levels)",
+        shortName: "GraphCast_operational",
+        badge: "~36.7M Parameters · Fine-tuned on HRES-fc0 (2016–2021)",
+        resolution: "0.25° (~28 km eq.)",
+        grid: "721 × 1440 = 1,038,240 pts",
+        levels: "13 Pressure Levels",
+        vars: "82 input / 83 output vars / pt",
+        stateSize: "86,173,920 output values",
+        mesh: "Multimesh M6 (40,962 nodes)",
+        train: "ERA5 (79–17) + HRES (16–21)",
+        precip: "Not required as input (HRES-ready)",
+        precipClass: "text-xs text-blue-700 font-medium mt-0.5",
+        l0TensorTag: "Input: (X_{t−6h}, X_t) · 82 vars/pt (No TP input) + Forcings",
+        l0SurfCount: "4 Input Vars (2T, 10U, 10V, MSL) → 5 Output (+TP)",
+        l0TpItem: '<span class="font-mono font-semibold text-blue-700">TP Omitted from Input</span> — HRES-fc0 analysis does not provide 6h accumulated precipitation as an initial field, so GraphCast_operational ingests 4 surface vars and predicts TP as an auxiliary output.',
+        l0UpperCount: "6 Variables × 13 Levels = 78 Channels",
+        l0LevelsList: "50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000 hPa (13 operational / WeatherBench pressure levels)",
+        l1MeshTag: "1,038,240 Grid Pts → 40,962 Mesh Nodes (M6)",
+        l1CompressionDesc: "Retains full 0.25° horizontal resolution (1,038,240 grid points) mapped onto the same M6 icosahedral multimesh (40,962 nodes) for fine-scale tropical cyclone and coastal feature fidelity.",
+        l1LatentDesc: "Projects the 82 input channels (plus static & forcing fields) into the 512-dimensional latent space on M6 nodes using radius-based bipartite message passing.",
+        l2HierarchyTag: "M0 (12 nodes) ∪ M1 ∪ … ∪ M6 (40,962 nodes)",
+        l2ConstructionDesc: "Uses the full M0–M6 icosahedral multimesh hierarchy (40,962 nodes) and 16 unshared GNN processor layers, fine-tuned on ECMWF HRES analysis trajectories (2016–2021) to prevent initialization distribution shift.",
+        l3DecodeTag: "40,962 Mesh Nodes → 1,038,240 Grid Pts (83 Channels)",
+        l3ChannelDesc: "Decodes latent features into 83 output channels: 4 surface prognostic variables + 6h total precipitation (TP) + 6 atmospheric variables across 13 levels.",
+        defaultMeshLevel: 6
+      },
+      small: {
+        name: "GraphCast_small (1.0° · 13 Levels)",
+        shortName: "GraphCast_small",
+        badge: "Lightweight 1.0° Variant · M5 Multimesh · Fast Local Execution",
+        resolution: "1.0° (~111 km eq.)",
+        grid: "181 × 360 = 65,160 pts",
+        levels: "13 Pressure Levels",
+        vars: "83 prognostic vars / grid pt",
+        stateSize: "5,408,280 values (43× smaller)",
+        mesh: "Multimesh M5 (10,242 nodes)",
+        train: "ERA5 (1979–2017) @ 1.0°",
+        precip: "Included (TP 6hr input/output)",
+        precipClass: "text-xs text-emerald-700 font-medium mt-0.5",
+        l0TensorTag: "Input: (X_{t−6h}, X_t) · 83 vars/pt @ 1.0° Grid",
+        l0SurfCount: "5 Variables (2T, 10U, 10V, MSL, TP)",
+        l0TpItem: '<span class="font-mono font-semibold text-emerald-700">TP</span> (6-hr accumulated total precipitation — included as both input and target output on the 1.0° ERA5 grid).',
+        l0UpperCount: "6 Variables × 13 Levels = 78 Channels",
+        l0LevelsList: "50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000 hPa (13 WeatherBench pressure levels)",
+        l1MeshTag: "65,160 Grid Pts → 10,242 Mesh Nodes (M5)",
+        l1CompressionDesc: "Maps the coarser 1.0° grid (181 × 360 = 65,160 points, 16× fewer than 0.25°) onto the M5 icosahedral multimesh (10,242 nodes), drastically lowering memory and FLOPs.",
+        l1LatentDesc: "Encodes the 83 physical channels (plus static & solar forcings) onto 10,242 M5 nodes, making single-step inference feasible on standard workstation GPUs (8–16 GB VRAM).",
+        l2HierarchyTag: "M0 (12 nodes) ∪ M1 ∪ … ∪ M5 (10,242 nodes)",
+        l2ConstructionDesc: "Subdivides the base icosahedron M0 five times (instead of six) to form M5 (10,242 nodes, 20,480 faces) with the union of edges from M0 through M5.",
+        l3DecodeTag: "10,242 Mesh Nodes → 65,160 Grid Pts (83 Channels)",
+        l3ChannelDesc: "Projects processed M5 features back onto the 181 × 360 grid via triangular containment edges to produce all 83 physical variable tendencies.",
+        defaultMeshLevel: 5
+      }
+    };
+
+    let currentVariant = "flagship";
+
+    // =========================================================================
+    // VARIANT SELECTION & UI SYNCHRONIZATION
+    // =========================================================================
+    function selectVariant(key) {
+      currentVariant = key;
+      const v = VARIANTS[key];
+
+      // Sync dropdown
+      document.getElementById("modelDropdown").value = key;
+
+      // Sync quick-switch pills
+      ["flagship", "operational", "small"].forEach(k => {
+        const pill = document.getElementById(`pill-${k}`);
+        const colHead = document.getElementById(`col-head-${k}`);
+        if (k === key) {
+          pill.className = "variant-pill px-3 py-1 rounded-md text-xs font-semibold bg-blue-600 text-white shadow-sm transition";
+          colHead.classList.add("bg-blue-900");
+        } else {
+          pill.className = "variant-pill px-3 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition";
+          colHead.classList.remove("bg-blue-900");
+        }
+      });
+
+      // Update Summary Strip
+      document.getElementById("inline-model-name").textContent = v.shortName;
+      document.getElementById("strip-title").textContent = `Active Configuration: ${v.name}`;
+      document.getElementById("strip-badge").textContent = v.badge;
+      document.getElementById("spec-resolution").textContent = v.resolution;
+      document.getElementById("spec-grid").textContent = v.grid;
+      document.getElementById("spec-levels").textContent = v.levels;
+      document.getElementById("spec-vars").textContent = v.vars;
+      document.getElementById("spec-state-size").textContent = v.stateSize;
+      document.getElementById("spec-mesh").textContent = v.mesh;
+      document.getElementById("spec-train").textContent = v.train;
+      const precipEl = document.getElementById("spec-precip");
+      precipEl.textContent = v.precip;
+      precipEl.className = v.precipClass;
+
+      // Update Layer Boxes
+      document.getElementById("l0-tensor-tag").textContent = v.l0TensorTag;
+      document.getElementById("l0-surf-count").textContent = v.l0SurfCount;
+      document.getElementById("l0-tp-item").innerHTML = v.l0TpItem;
+      document.getElementById("l0-upper-count").textContent = v.l0UpperCount;
+      document.getElementById("l0-levels-list").textContent = v.l0LevelsList;
+
+      document.getElementById("l1-mesh-tag").textContent = v.l1MeshTag;
+      document.getElementById("l1-compression-desc").textContent = v.l1CompressionDesc;
+      document.getElementById("l1-latent-desc").textContent = v.l1LatentDesc;
+
+      document.getElementById("l2-hierarchy-tag").textContent = v.l2HierarchyTag;
+      document.getElementById("l2-construction-desc").textContent = v.l2ConstructionDesc;
+
+      document.getElementById("l3-decode-tag").textContent = v.l3DecodeTag;
+      document.getElementById("l3-channel-desc").textContent = v.l3ChannelDesc;
+
+      setMeshPreview(v.defaultMeshLevel);
+    }
+
+    // =========================================================================
+    // LAYER EXPAND / COLLAPSE CONTROLS
+    // =========================================================================
+    function toggleLayer(idx) {
+      const body = document.getElementById(`body-layer-${idx}`);
+      const icon = document.getElementById(`icon-layer-${idx}`);
+      const isHidden = body.classList.contains("hidden");
+      if (isHidden) {
+        body.classList.remove("hidden");
+        icon.textContent = "−";
+      } else {
+        body.classList.add("hidden");
+        icon.textContent = "+";
+      }
+    }
+
+    function toggleAllLayers(expand) {
+      for (let i = 0; i <= 5; i++) {
+        const body = document.getElementById(`body-layer-${i}`);
+        const icon = document.getElementById(`icon-layer-${i}`);
+        if (expand) {
+          body.classList.remove("hidden");
+          icon.textContent = "−";
+        } else {
+          body.classList.add("hidden");
+          icon.textContent = "+";
+        }
+      }
+    }
+
+    // =========================================================================
+    // LAYER 0 INPUT PARAMETER CATEGORY FILTER
+    // =========================================================================
+    function filterInputs(category) {
+      document.querySelectorAll(".input-filter-btn").forEach(btn => {
+        btn.className = "input-filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200";
+      });
+      event.target.className = "input-filter-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-900 text-white";
+
+      document.querySelectorAll(".input-card").forEach(card => {
+        if (category === "all" || card.dataset.inputCat === category) {
+          card.classList.remove("hidden");
+        } else {
+          card.classList.add("hidden");
+        }
+      });
+    }
+
+    // =========================================================================
+    // INTERACTIVE ICOSAHEDRAL MULTIMESH SVG RENDERER (M0 -> M6)
+    // =========================================================================
+    const MESH_META = [
+      { level: 0, nodes: "12", faces: "20", edges: "30", desc: "M0 Base Icosahedron: 12 planetary vertices spanning ~7,000 km chords." },
+      { level: 1, nodes: "42", faces: "80", edges: "120", desc: "M1 Refinement: Each face split into 4 triangles (42 nodes, ~3,500 km spacing)." },
+      { level: 2, nodes: "162", faces: "320", edges: "480", desc: "M2 Refinement: Synoptic planetary wave scale (162 nodes, ~1,750 km spacing)." },
+      { level: 3, nodes: "642", faces: "1,280", edges: "1,920", desc: "M3 Refinement: Continental weather regime scale (642 nodes, ~880 km spacing)." },
+      { level: 4, nodes: "2,562", faces: "5,120", edges: "7,680", desc: "M4 Refinement: Sub-continental & monsoon trough scale (2,562 nodes, ~440 km)." },
+      { level: 5, nodes: "10,242", faces: "20,480", edges: "30,720", desc: "M5 Finest Mesh for GraphCast_small (10,242 nodes, ~220 km) + union M0–M5 edges." },
+      { level: 6, nodes: "40,962", faces: "81,920", edges: "122,880", desc: "M6 Finest Mesh for Flagship & Operational (40,962 nodes, ~110 km) + union M0–M6 edges." }
+    ];
+
+    function setMeshPreview(level) {
+      const meta = MESH_META[level];
+      document.getElementById("mesh-svg-stat").textContent = `M${level} · ${meta.nodes} Nodes`;
+      document.getElementById("mesh-caption").textContent = meta.desc;
+
+      document.querySelectorAll(".mesh-btn").forEach((btn, idx) => {
+        if (idx === level) {
+          btn.className = "mesh-btn px-2 py-1 rounded text-[11px] font-mono bg-blue-600 text-white font-semibold transition";
+        } else {
+          btn.className = "mesh-btn px-2 py-1 rounded text-[11px] font-mono bg-slate-800 text-slate-300 hover:bg-slate-700 transition";
+        }
+      });
+
+      const edgesG = document.getElementById("mesh-edges-group");
+      const nodesG = document.getElementById("mesh-nodes-group");
+      edgesG.innerHTML = "";
+      nodesG.innerHTML = "";
+
+      const cx = 160, cy = 100, r = 74;
+      // Draw geodesic grid lines proportional to refinement level
+      const rings = Math.min(level + 2, 8);
+      for (let i = 1; i < rings; i++) {
+        const lat = ((i / rings) - 0.5) * Math.PI;
+        const ry = r * Math.sin(lat);
+        const rx = r * Math.cos(lat);
+        const ell = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+        ell.setAttribute("cx", cx);
+        ell.setAttribute("cy", cy + ry);
+        ell.setAttribute("rx", rx);
+        ell.setAttribute("ry", Math.max(4, rx * 0.22));
+        ell.setAttribute("fill", "none");
+        ell.setAttribute("stroke", level >= 5 ? "#38bdf8" : "#60a5fa");
+        ell.setAttribute("stroke-opacity", level >= 5 ? "0.35" : "0.55");
+        ell.setAttribute("stroke-width", level >= 5 ? "0.7" : "1");
+        edgesG.appendChild(ell);
+      }
+
+      const meridians = Math.min((level + 2) * 2, 16);
+      for (let j = 0; j < meridians; j++) {
+        const angle = (j / meridians) * Math.PI;
+        const rx = Math.abs(r * Math.cos(angle));
+        const ell = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+        ell.setAttribute("cx", cx);
+        ell.setAttribute("cy", cy);
+        ell.setAttribute("rx", Math.max(3, rx));
+        ell.setAttribute("ry", r);
+        ell.setAttribute("fill", "none");
+        ell.setAttribute("stroke", level >= 5 ? "#38bdf8" : "#60a5fa");
+        ell.setAttribute("stroke-opacity", level >= 5 ? "0.3" : "0.5");
+        ell.setAttribute("stroke-width", level >= 5 ? "0.7" : "1");
+        edgesG.appendChild(ell);
+      }
+
+      // Highlight M0 planetary long-range chords in amber
+      const m0Pts = [
+        [160, 26], [112, 68], [208, 68], [160, 100],
+        [102, 128], [218, 128], [160, 174]
+      ];
+      const m0Pairs = [[0,1],[0,2],[0,3],[1,2],[1,3],[2,3],[1,4],[2,5],[3,4],[3,5],[4,6],[5,6],[3,6]];
+      m0Pairs.forEach(([a, b]) => {
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", m0Pts[a][0]);
+        line.setAttribute("y1", m0Pts[a][1]);
+        line.setAttribute("x2", m0Pts[b][0]);
+        line.setAttribute("y2", m0Pts[b][1]);
+        line.setAttribute("stroke", "#f59e0b");
+        line.setAttribute("stroke-width", "1.6");
+        line.setAttribute("stroke-opacity", "0.85");
+        edgesG.appendChild(line);
+      });
+
+      // Draw vertex nodes
+      const step = Math.max(12, 46 - level * 6);
+      for (let y = cy - r + 10; y <= cy + r - 10; y += step) {
+        const dy = y - cy;
+        const maxX = Math.sqrt(Math.max(0, r * r - dy * dy)) - 6;
+        for (let x = cx - maxX; x <= cx + maxX; x += step) {
+          const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          dot.setAttribute("cx", x);
+          dot.setAttribute("cy", y);
+          dot.setAttribute("r", level >= 5 ? "1.3" : "2.1");
+          dot.setAttribute("fill", "#34d399");
+          nodesG.appendChild(dot);
+        }
+      }
+      m0Pts.forEach(([x, y]) => {
+        const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        dot.setAttribute("cx", x);
+        dot.setAttribute("cy", y);
+        dot.setAttribute("r", "3.2");
+        dot.setAttribute("fill", "#fbbf24");
+        nodesG.appendChild(dot);
+      });
+    }
+
+    // =========================================================================
+    // INTERACTIVE PAPER BENCHMARK SVG CHARTS (FIG. 2, FIG. 3, FIG. 4)
+    // =========================================================================
+    const CHARTS = {
+      z500: {
+        title: "Z500 RMSE Skill Score vs. ECMWF HRES (Lam et al., Fig. 2B)",
+        subtitle: "Relative RMSE difference (%) on 2018 test set — lower (more negative) means GraphCast beats HRES.",
+        takeaway: "<strong>Paper Insight:</strong> Across all lead times from 6h to 10d, GraphCast maintains ~7%–14% lower Z500 RMSE than HRES. The step at Day 3.5 corresponds to HRES's archived initialization switch from 06z/18z to 00z/12z.",
+        yLabels: ["0% (HRES)", "-5%", "-10%", "-15%"],
+        xLabels: ["12h", "2d", "3.5d", "5d", "7d", "10d"],
+        baselineY: 40,
+        // Points mapped to [x, y] in SVG coords (x: 55..530, y: 40..210)
+        series: [
+          {
+            name: "GraphCast (0.25° · 37L)",
+            color: "#2563eb",
+            pts: [[55, 195], [100, 130], [160, 138], [220, 152], [230, 126], [300, 158], [380, 165], [460, 154], [530, 138]]
+          }
+        ]
+      },
+      cyclone: {
+        title: "Tropical Cyclone Median Track Error: GraphCast vs. HRES (Fig. 3A)",
+        subtitle: "Median track error (km) vs. IBTrACS (2018–2021) across lead times up to 5 days.",
+        takeaway: "<strong>Paper Insight:</strong> GraphCast achieves lower median cyclone track error than HRES across lead times, with paired analysis confirming statistically significant gains from 18h to 4.75 days (~20–30 km closer to best-track centers).",
+        yLabels: ["250 km", "175 km", "100 km", "25 km"],
+        xLabels: ["12h", "1d", "2d", "3d", "4d", "5d"],
+        baselineY: null,
+        series: [
+          {
+            name: "ECMWF HRES (0.1° IFS)",
+            color: "#0f172a",
+            pts: [[55, 200], [150, 178], [245, 145], [340, 108], [435, 72], [530, 38]]
+          },
+          {
+            name: "GraphCast (0.25° · 37L)",
+            color: "#2563eb",
+            pts: [[55, 202], [150, 184], [245, 158], [340, 125], [435, 92], [530, 56]]
+          }
+        ]
+      },
+      recency: {
+        title: "Effect of Training Data Recency on 2021 Z500 Skill (Fig. 4)",
+        subtitle: "Normalized Z500 RMSE skill score on 2021 test year relative to GraphCast:<2018 (lower is better).",
+        takeaway: "<strong>Paper Insight:</strong> Training on more recent ERA5 years (<2019, <2020, <2021) monotonically improves 2021 forecast accuracy, demonstrating that periodic retraining captures shifting climate patterns.",
+        yLabels: ["+4% (Worse)", "0% (GC:<2018)", "-2%", "-4% (Better)"],
+        xLabels: ["12h", "2d", "3.5d", "5d", "7d", "10d"],
+        baselineY: 96,
+        series: [
+          {
+            name: "HRES 2021",
+            color: "#0f172a",
+            pts: [[55, 72], [140, 102], [230, 68], [320, 44], [420, 34], [530, 40]]
+          },
+          {
+            name: "GC: <2018 (Baseline)",
+            color: "#38bdf8",
+            pts: [[55, 96], [140, 96], [230, 96], [320, 96], [420, 96], [530, 96]]
+          },
+          {
+            name: "GC: <2020",
+            color: "#8b5cf6",
+            pts: [[55, 145], [140, 140], [230, 124], [320, 114], [420, 106], [530, 102]]
+          },
+          {
+            name: "GC: <2021 (Most Recent)",
+            color: "#be185d",
+            pts: [[55, 178], [140, 172], [230, 155], [320, 144], [420, 134], [530, 128]]
+          }
+        ]
+      }
+    };
+
+    function switchChart(chartKey) {
+      const cfg = CHARTS[chartKey];
+      document.getElementById("chart-title").textContent = cfg.title;
+      document.getElementById("chart-subtitle").textContent = cfg.subtitle;
+      document.getElementById("chart-takeaway").innerHTML = cfg.takeaway;
+
+      ["z500", "cyclone", "recency"].forEach(k => {
+        const btn = document.getElementById(`btn-chart-${k}`);
+        if (k === chartKey) {
+          btn.className = "chart-tab px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm";
+        } else {
+          btn.className = "chart-tab px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900";
+        }
+      });
+
+      const svg = document.getElementById("benchmarkSvg");
+      let html = "";
+
+      // Horizontal gridlines & Y labels
+      const yPositions = [40, 96, 153, 210];
+      yPositions.forEach((y, idx) => {
+        const isBaseline = cfg.baselineY === y;
+        html += `<line x1="55" y1="${y}" x2="535" y2="${y}" stroke="${isBaseline ? '#0f172a' : '#cbd5e1'}" stroke-width="${isBaseline ? '1.8' : '1'}" stroke-dasharray="${isBaseline ? '' : '4 4'}" />`;
+        html += `<text x="48" y="${y + 4}" text-anchor="end" font-size="10" font-family="JetBrains Mono, monospace" fill="#475569">${cfg.yLabels[idx]}</text>`;
+      });
+
+      // X axis labels
+      const xPositions = [55, 150, 245, 340, 435, 530];
+      xPositions.forEach((x, idx) => {
+        html += `<text x="${x}" y="232" text-anchor="middle" font-size="10" font-family="JetBrains Mono, monospace" fill="#475569">${cfg.xLabels[idx]}</text>`;
+      });
+
+      // Day 3.5 marker for Z500 / Recency
+      if (chartKey !== "cyclone") {
+        html += `<line x1="230" y1="28" x2="230" y2="215" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3 3" />`;
+        html += `<text x="234" y="25" font-size="9" font-family="Inter, sans-serif" fill="#64748b">3.5d HRES init switch</text>`;
+      }
+
+      // Render data lines & points
+      cfg.series.forEach((s, sIdx) => {
+        const pathD = s.pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(" ");
+        html += `<path d="${pathD}" fill="none" stroke="${s.color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />`;
+        s.pts.forEach(p => {
+          html += `<circle cx="${p[0]}" cy="${p[1]}" r="3.2" fill="${s.color}" stroke="#ffffff" stroke-width="1" />`;
+        });
+        // Legend item
+        const lx = 65 + sIdx * 135;
+        html += `<rect x="${lx}" y="6" width="12" height="3" rx="1.5" fill="${s.color}" />`;
+        html += `<text x="${lx + 16}" y="11" font-size="9.5" font-weight="600" font-family="Inter, sans-serif" fill="#1e293b">${s.name}</text>`;
+      });
+
+      svg.innerHTML = html;
+    }
+
+    // Initialize default state on load
+    window.addEventListener("DOMContentLoaded", () => {
+      selectVariant("flagship");
+      switchChart("z500");
+    });
+  </script>
+</body>
+</html>
